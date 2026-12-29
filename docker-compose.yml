@@ -1,0 +1,54 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: pulsyn-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-pulsyn_root_dev}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-pulsyn}
+      MYSQL_USER: ${MYSQL_USER:-pulsyn_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-pulsyn_app_dev}
+    ports:
+      - "3307:3306"
+    volumes:
+      - pulsyn_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-pulsyn_root_dev}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pulsyn-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      PORT: 8080
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-pulsyn}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&rewriteBatchedStatements=true
+      DB_USERNAME: ${MYSQL_USER:-pulsyn_app}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-pulsyn_app_dev}
+      JWT_SECRET: ${JWT_SECRET:-cHVsc3luLWRvY2tlci1kZXYta2V5LWNoYW5nZS1pbi1wcm9kdWN0aW9uLTIwMjYta2V5}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      PULSYN_SECURITY_ALLOW_PRIVATE_TARGETS: "false"
+    ports:
+      - "8080:8080"
+
+  frontend:
+    image: nginx:1.27-alpine
+    container_name: pulsyn-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    ports:
+      - "3000:80"
+
+volumes:
+  pulsyn_mysql_data:

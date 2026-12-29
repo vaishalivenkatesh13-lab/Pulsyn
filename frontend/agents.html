@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitoring Agents — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell"></div>
+  <div id="page-content" class="hidden">
+    <div class="alert alert-info mb-4">
+      <span><strong>On-premise agent separation:</strong> Pulsyn Monitoring Agents run independently inside your local network as a standalone Java 21 JAR. If an agent stops sending heartbeats, Pulsyn records an <strong>AGENT OFFLINE</strong> incident separately from real network outages.</span>
+    </div>
+
+    <div class="card mb-4">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Registered Monitoring Agents</div>
+          <div class="card-subtitle">API keys are hashed with SHA-256 and never displayed again after registration</div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="add-btn">+ Register Agent</button>
+      </div>
+      <div id="agents-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title mb-3">Quick Launch Command</div>
+      <div class="code-block" id="agent-cmd">PULSYN_BACKEND_URL=http://localhost:8080 \
+PULSYN_AGENT_KEY=pls_your_generated_key \
+java -jar monitoring-agent/target/pulsyn-agent.jar</div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/ws.js"></script>
+  <script>
+    if (window.PulsynUI.renderShell('agents', 'Monitoring Agents')) {
+      document.getElementById('agent-cmd').textContent =
+`PULSYN_BACKEND_URL=${window.PULSYN_CONFIG.API_BASE} \\
+PULSYN_AGENT_KEY=pls_your_generated_key \\
+java -jar monitoring-agent/target/pulsyn-agent.jar`;
+
+      let locations = [];
+      async function load() {
+        try {
+          let agents;
+          [locations, agents] = await Promise.all([
+            PulsynAPI.get('/api/locations'),
+            PulsynAPI.get('/api/agents')
+          ]);
+          const el = document.getElementById('agents-list');
+          if (!agents.length) {
+            el.innerHTML = `<div class="empty-state"><h4>No monitoring agents registered</h4><p>Register an agent for a branch to receive a secure API key and run the standalone JAR inside your LAN.</p></div>`;
+            return;
+          }
+          el.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr>
+            <th>Agent</th><th>Location</th><th>Status</th><th>Key Prefix</th><th>Last Heartbeat</th><th>Host / Queue</th><th>Actions</th>
+          </tr></thead><tbody>${agents.map(a => `
+            <tr>
+              <td><div style="font-weight:600;">${PulsynUI.esc(a.name)}</div><div class="mono text-xs text-muted">${PulsynUI.esc(a.agentUid)}</div></td>
+              <td>${PulsynUI.esc(a.locationName)}</td>
+              <td>${PulsynUI.badge(a.status)}</td>
+              <td class="mono text-xs">${PulsynUI.esc(a.apiKeyPrefix)}…</td>
+              <td class="text-sm text-secondary">${PulsynUI.fmtRelative(a.lastHeartbeatAt)}</td>
+              <td class="text-xs text-secondary">${PulsynUI.esc(a.hostname || '—')} · q=${a.queuedEventsCount} · t=${a.activeThreads}</td>
+              <td><button class="btn btn-danger btn-sm" onclick="removeAgent(${a.id})">Revoke</button></td>
+            </tr>`).join('')}</tbody></table></div>`;
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      }
+
+      window.removeAgent = async (id) => {
+        if (!confirm('Revoke this monitoring agent? Its API key will immediately stop authenticating.')) return;
+        try {
+          await PulsynAPI.del('/api/agents/' + id);
+          PulsynUI.toast('Agent revoked', 'success');
+          load();
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      };
+
+      document.getElementById('add-btn').onclick = () => {
+        if (!locations.length) { PulsynUI.toast('Create a location first.', 'warn'); return; }
+        const locOpts = locations.map(l => `<option value="${l.id}">${PulsynUI.esc(l.name)}</option>`).join('');
+        PulsynUI.openModal({
+          title: 'Register Monitoring Agent',
+          bodyHtml: `
+            <div id="ag-err" class="alert alert-error mb-3 hidden"></div>
+            <form class="form-grid">
+              <div class="form-group"><label class="form-label">Location / Branch</label><select class="form-control" id="af-loc">${locOpts}</select></div>
+              <div class="form-group"><label class="form-label">Agent Name</label><input class="form-control" id="af-name" required placeholder="Main-Campus-LAN-Agent" /></div>
+              <div class="form-group"><label class="form-label">Expected Hostname (optional)</label><input class="form-control" id="af-host" placeholder="raspi-netmon-01" /></div>
+            </form>`,
+          footerHtml: `<button class="btn btn-secondary" onclick="PulsynUI.closeModal()">Cancel</button><button class="btn btn-primary" id="save-ag-btn">Generate Key</button>`
+        });
+        document.getElementById('save-ag-btn').onclick = async () => {
+          const err = document.getElementById('ag-err');
+          err.classList.add('hidden');
+          try {
+            const res = await PulsynAPI.post('/api/agents/register', {
+              locationId: Number(document.getElementById('af-loc').value),
+              name: document.getElementById('af-name').value.trim(),
+              hostname: document.getElementById('af-host').value.trim() || null
+            });
+            PulsynUI.openModal({
+              title: 'Save Your Agent API Key Now',
+              bodyHtml: `
+                <div class="alert alert-warn mb-3"><span>This key is stored as a SHA-256 hash and <strong>cannot be recovered</strong> after closing this dialog.</span></div>
+                <div class="form-label mb-2">Agent API Key</div>
+                <div class="code-block">${PulsynUI.esc(res.apiKey)}</div>
+                <div class="form-label mt-3 mb-2">Run command</div>
+                <div class="code-block">PULSYN_BACKEND_URL=${PulsynUI.esc(window.PULSYN_CONFIG.API_BASE)} \\\nPULSYN_AGENT_KEY=${PulsynUI.esc(res.apiKey)} \\\njava -jar monitoring-agent/target/pulsyn-agent.jar</div>`,
+              footerHtml: `<button class="btn btn-primary" onclick="PulsynUI.closeModal()">I have saved the key</button>`
+            });
+            load();
+          } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+        };
+      };
+
+      window.PulsynWS.subscribe(m => { if (m.type === 'AGENT_STATUS') load(); });
+      load();
+    }
+  </script>
+</body>
+</html>

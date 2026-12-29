@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Network Targets — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell"></div>
+  <div id="page-content" class="hidden">
+    <div class="alert alert-info mb-4">
+      <span><strong>Security safeguard:</strong> CLOUD targets only probe public hosts (loopback, RFC1918 private networks, and cloud metadata IPs are blocked to prevent SSRF). To monitor internal routers or gateways, choose <strong>AGENT</strong> mode and run the Pulsyn Monitoring Agent inside your LAN.</span>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Configured Network Targets</div>
+          <div class="card-subtitle">Manage TCP, DNS, HTTP, and optional ICMP checks across your branches</div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="add-btn">+ Add Target</button>
+      </div>
+      <div id="targets-list"></div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/ws.js"></script>
+  <script>
+    if (window.PulsynUI.renderShell('targets', 'Network Targets')) {
+      let locations = [];
+      let targets = [];
+
+      async function load() {
+        try {
+          [locations, targets] = await Promise.all([
+            PulsynAPI.get('/api/locations'),
+            PulsynAPI.get('/api/targets')
+          ]);
+          const el = document.getElementById('targets-list');
+          if (!targets.length) {
+            el.innerHTML = `<div class="empty-state"><h4>No targets configured</h4><p>${locations.length ? 'Add a TCP, DNS, HTTP, or ICMP endpoint to start real monitoring.' : 'Create a location first, then add targets for that branch.'}</p>${locations.length ? '' : '<a class="btn btn-primary btn-sm" href="locations.html">Add location first</a>'}</div>`;
+            return;
+          }
+          el.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr>
+            <th>Target</th><th>Type</th><th>Mode</th><th>Location</th><th>Status</th><th>Latency</th><th>Thresholds</th><th>Actions</th>
+          </tr></thead><tbody>${targets.map(t => `
+            <tr>
+              <td>
+                <div style="font-weight:600;">${PulsynUI.esc(t.name)} ${t.critical ? '<span class="badge badge-high">Critical</span>' : ''}</div>
+                <div class="text-xs text-muted mono">${PulsynUI.esc(t.host)}${t.port ? ':' + t.port : ''}${t.urlPath ? PulsynUI.esc(t.urlPath) : ''}</div>
+              </td>
+              <td><span class="badge badge-info">${PulsynUI.esc(t.targetType)}</span></td>
+              <td><span class="badge ${t.executionMode === 'AGENT' ? 'badge-agent' : 'badge-cloud'}">${PulsynUI.esc(t.executionMode)}</span></td>
+              <td>${PulsynUI.esc(t.locationName)}</td>
+              <td>${PulsynUI.badge(t.lastStatus)}</td>
+              <td class="mono text-sm">${PulsynUI.fmtMs(t.lastLatencyMs)}</td>
+              <td class="text-xs text-secondary">${t.failureThreshold} fail / ${t.recoveryThreshold} ok · ${t.intervalSeconds}s</td>
+              <td>
+                <div class="flex gap-2">
+                  ${t.executionMode === 'CLOUD' ? `<button class="btn btn-secondary btn-sm" onclick="runNow(${t.id})">Run</button><button class="btn btn-ghost btn-sm" onclick="runTrace(${t.id})">Trace</button>` : ''}
+                  <button class="btn btn-ghost btn-sm" onclick="openForm(${t.id})">Edit</button>
+                  <button class="btn btn-danger btn-sm" onclick="removeTarget(${t.id})">Delete</button>
+                </div>
+              </td>
+            </tr>`).join('')}</tbody></table></div>`;
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      }
+
+      window.runNow = async (id) => {
+        PulsynUI.toast('Executing live probe...', 'info');
+        try {
+          const r = await PulsynAPI.post(`/api/targets/${id}/run`, {});
+          PulsynUI.toast(`${r.probeType} ${r.status}${r.latencyMs != null ? ' (' + r.latencyMs + ' ms)' : ''}`, r.success ? 'success' : 'error');
+          load();
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      };
+
+      window.runTrace = async (id) => {
+        const modal = PulsynUI.openModal({ title: 'Traceroute Diagnostic', bodyHtml: '<div class="text-secondary text-sm">Running bounded traceroute (max 12 hops)...</div>' });
+        try {
+          const res = await PulsynAPI.get(`/api/targets/${id}/traceroute?maxHops=12`);
+          modal.querySelector('.modal-body').innerHTML = `
+            ${res.warning ? `<div class="alert alert-warn mb-3">${PulsynUI.esc(res.warning)}</div>` : ''}
+            <div class="code-block">${PulsynUI.esc((res.lines || []).join('\n') || 'No hop output returned.')}</div>`;
+        } catch (err) {
+          modal.querySelector('.modal-body').innerHTML = `<div class="alert alert-error">${PulsynUI.esc(err.message)}</div>`;
+        }
+      };
+
+      window.removeTarget = async (id) => {
+        if (!confirm('Delete this network target? Historical probe records linked to it will also be removed.')) return;
+        try {
+          await PulsynAPI.del('/api/targets/' + id);
+          PulsynUI.toast('Target deleted', 'success');
+          load();
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      };
+
+      window.openForm = (editId = null) => {
+        if (!locations.length) {
+          PulsynUI.toast('Create a location first before adding targets.', 'warn');
+          return;
+        }
+        const t = editId ? targets.find(x => x.id === editId) : {};
+        const locOpts = locations.map(l => `<option value="${l.id}" ${t.locationId === l.id ? 'selected' : ''}>${PulsynUI.esc(l.name)} (${PulsynUI.esc(l.code)})</option>`).join('');
+        PulsynUI.openModal({
+          title: editId ? 'Edit Network Target' : 'Add Network Target',
+          bodyHtml: `
+            <div id="tgt-err" class="alert alert-error mb-3 hidden"></div>
+            <form id="tgt-form" class="form-grid">
+              <div class="form-grid form-grid-2">
+                <div class="form-group"><label class="form-label">Location</label><select class="form-control" id="tf-loc" required>${locOpts}</select></div>
+                <div class="form-group"><label class="form-label">Display Name</label><input class="form-control" id="tf-name" required value="${PulsynUI.esc(t.name || '')}" placeholder="Cloudflare DNS" /></div>
+              </div>
+              <div class="form-grid form-grid-3">
+                <div class="form-group"><label class="form-label">Protocol</label><select class="form-control" id="tf-type">
+                  ${['HTTP', 'TCP', 'DNS', 'ICMP'].map(x => `<option ${t.targetType === x ? 'selected' : ''}>${x}</option>`).join('')}
+                </select></div>
+                <div class="form-group"><label class="form-label">Execution Mode</label><select class="form-control" id="tf-mode">
+                  <option value="CLOUD" ${(!t.executionMode || t.executionMode === 'CLOUD') ? 'selected' : ''}>CLOUD (Public)</option>
+                  <option value="AGENT" ${t.executionMode === 'AGENT' ? 'selected' : ''}>AGENT (LAN / Site)</option>
+                </select></div>
+                <div class="form-group"><label class="form-label">Port (opt.)</label><input class="form-control" id="tf-port" type="number" min="1" max="65535" value="${t.port || ''}" placeholder="443" /></div>
+              </div>
+              <div class="form-grid form-grid-2">
+                <div class="form-group"><label class="form-label">Host / Domain / IP</label><input class="form-control" id="tf-host" required value="${PulsynUI.esc(t.host || '')}" placeholder="1.1.1.1 or example.com" /></div>
+                <div class="form-group"><label class="form-label">HTTP Path (opt.)</label><input class="form-control" id="tf-path" value="${PulsynUI.esc(t.urlPath || '')}" placeholder="/health" /></div>
+              </div>
+              <div class="form-grid form-grid-3">
+                <div class="form-group"><label class="form-label">Interval (s)</label><input class="form-control" id="tf-int" type="number" min="10" max="3600" value="${t.intervalSeconds || 30}" /></div>
+                <div class="form-group"><label class="form-label">Timeout (ms)</label><input class="form-control" id="tf-to" type="number" min="500" max="30000" value="${t.timeoutMs || 5000}" /></div>
+                <div class="form-group"><label class="form-label">Latency Warn (ms)</label><input class="form-control" id="tf-lat" type="number" min="10" max="30000" value="${t.latencyThresholdMs || 300}" /></div>
+              </div>
+              <div class="form-grid form-grid-3">
+                <div class="form-group"><label class="form-label">Fail Threshold</label><input class="form-control" id="tf-ft" type="number" min="1" max="20" value="${t.failureThreshold || 3}" /></div>
+                <div class="form-group"><label class="form-label">Recovery Checks</label><input class="form-control" id="tf-rt" type="number" min="1" max="20" value="${t.recoveryThreshold || 2}" /></div>
+                <div class="form-group"><label class="form-label">Expected HTTP</label><input class="form-control" id="tf-code" type="number" min="100" max="599" value="${t.expectedStatusCode || 200}" /></div>
+              </div>
+              <div class="flex gap-3">
+                <label class="checkbox-row"><input type="checkbox" id="tf-en" ${t.enabled === false ? '' : 'checked'} /> Enabled</label>
+                <label class="checkbox-row"><input type="checkbox" id="tf-crit" ${t.critical ? 'checked' : ''} /> Critical target</label>
+              </div>
+            </form>`,
+          footerHtml: `<button class="btn btn-secondary" onclick="PulsynUI.closeModal()">Cancel</button><button class="btn btn-primary" id="save-tgt-btn">Save target</button>`
+        });
+
+        document.getElementById('save-tgt-btn').onclick = async () => {
+          const errBox = document.getElementById('tgt-err');
+          errBox.classList.add('hidden');
+          const portVal = document.getElementById('tf-port').value.trim();
+          const payload = {
+            locationId: Number(document.getElementById('tf-loc').value),
+            name: document.getElementById('tf-name').value.trim(),
+            targetType: document.getElementById('tf-type').value,
+            executionMode: document.getElementById('tf-mode').value,
+            host: document.getElementById('tf-host').value.trim(),
+            port: portVal ? Number(portVal) : null,
+            urlPath: document.getElementById('tf-path').value.trim() || null,
+            intervalSeconds: Number(document.getElementById('tf-int').value),
+            timeoutMs: Number(document.getElementById('tf-to').value),
+            latencyThresholdMs: Number(document.getElementById('tf-lat').value),
+            failureThreshold: Number(document.getElementById('tf-ft').value),
+            recoveryThreshold: Number(document.getElementById('tf-rt').value),
+            expectedStatusCode: Number(document.getElementById('tf-code').value),
+            enabled: document.getElementById('tf-en').checked,
+            critical: document.getElementById('tf-crit').checked
+          };
+          try {
+            if (editId) await PulsynAPI.put('/api/targets/' + editId, payload);
+            else await PulsynAPI.post('/api/targets', payload);
+            PulsynUI.closeModal();
+            PulsynUI.toast(editId ? 'Target updated' : 'Target created', 'success');
+            load();
+          } catch (err) {
+            errBox.textContent = err.message;
+            errBox.classList.remove('hidden');
+          }
+        };
+      };
+
+      document.getElementById('add-btn').onclick = () => openForm(null);
+      load();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+package com.pulsyn.model;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+public record Incident(
+        Long id,
+        String incidentCode,
+        Long organisationId,
+        Long locationId,
+        String locationName,
+        Long targetId,
+        String targetName,
+        String targetHost,
+        String targetType,
+        Long agentId,
+        String agentName,
+        String incidentType,
+        String status,
+        String severity,
+        String title,
+        String classification,
+        String observedFact,
+        String diagnosticInterpretation,
+        String possibleCause,
+        String confidenceLevel,
+        String uncertaintyNote,
+        Instant startedAt,
+        Instant resolvedAt,
+        Instant acknowledgedAt,
+        Long acknowledgedByUserId,
+        String acknowledgedByName,
+        Long durationSeconds,
+        int failedProbeCount,
+        BigDecimal peakLatencyMs,
+        BigDecimal avgPacketLossPct,
+        boolean demo,
+        Instant createdAt,
+        Instant updatedAt
+) {}

@@ -1,0 +1,46 @@
+# Compiled output & build artifacts
+target/
+build/
+out/
+coverage/
+*.class
+*.jar
+*.war
+*.ear
+!**/wrapper/maven-wrapper.jar
+
+# Logs & local agent data
+*.log
+npm-debug.log*
+/logs/
+agent-data/
+/queue/
+*.tmp
+
+# Environment, secrets & credentials
+.env
+.env.*
+!.env.example
+agent.properties
+application-local.yml
+application-local.properties
+*.pem
+*.key
+*.p12
+*.jks
+credentials.json
+secrets.json
+
+# OS & IDEs
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# Node / frontend tooling
+node_modules/
+dist/

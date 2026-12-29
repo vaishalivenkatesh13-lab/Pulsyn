@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="plsGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="36" height="36" rx="10" fill="#0F172A" stroke="url(#plsGrad)" stroke-width="1.75"/>
+  <path d="M7 21H12.5L15.8 13.5L20.5 27.5L24.5 17.5L27.5 21H33" stroke="url(#plsGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="15.8" cy="13.5" r="2" fill="#38BDF8"/>
+  <circle cx="20.5" cy="27.5" r="2" fill="#3B82F6"/>
+  <circle cx="32.5" cy="21" r="2" fill="#22D3EE"/>
+</svg>

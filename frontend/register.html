@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create Account — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body class="auth-page">
+  <div class="auth-card" style="max-width:480px;">
+    <a class="auth-logo" href="index.html">
+      <img src="assets/logo.svg" alt="Pulsyn logo" />
+      <div>
+        <div class="brand-name">Pulsyn</div>
+        <div class="brand-tag">Every connection has a pulse.</div>
+      </div>
+    </a>
+    <h1 style="font-size:22px;margin-bottom:6px;">Register your organisation</h1>
+    <p class="text-secondary text-sm mb-4">Create an isolated multi-tenant Pulsyn workspace with admin access.</p>
+
+    <div id="auth-error" class="alert alert-error mb-3 hidden"></div>
+
+    <form id="register-form" class="form-grid">
+      <div class="form-group">
+        <label class="form-label" for="org">Organisation name</label>
+        <input class="form-control" id="org" required minlength="2" placeholder="St. Jude Medical Center" />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="fullName">Your full name</label>
+        <input class="form-control" id="fullName" required minlength="2" placeholder="Dr. Priya Nair" />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="email">Work email</label>
+        <input class="form-control" id="email" type="email" required placeholder="priya@stjude.org" />
+      </div>
+      <div class="form-grid form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <input class="form-control" id="password" type="password" required minlength="8" placeholder="Min 8 characters" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="timezone">Timezone</label>
+          <select class="form-control" id="timezone">
+            <option value="UTC">UTC</option>
+            <option value="Asia/Kolkata">Asia/Kolkata</option>
+            <option value="America/New_York">America/New_York</option>
+            <option value="America/Los_Angeles">America/Los_Angeles</option>
+            <option value="Europe/London">Europe/London</option>
+            <option value="Asia/Singapore">Asia/Singapore</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary mt-2" id="submit-btn" type="submit" style="width:100%;">Create workspace</button>
+    </form>
+
+    <p class="text-secondary text-sm mt-4" style="text-align:center;">
+      Already have an account? <a href="login.html">Sign in</a>
+    </p>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script>
+    if (window.PulsynAPI.getToken()) window.location.replace('dashboard.html');
+    const form = document.getElementById('register-form');
+    const errBox = document.getElementById('auth-error');
+    const btn = document.getElementById('submit-btn');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errBox.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Creating workspace...';
+      try {
+        const res = await window.PulsynAPI.post('/api/auth/register', {
+          organisationName: document.getElementById('org').value.trim(),
+          fullName: document.getElementById('fullName').value.trim(),
+          email: document.getElementById('email').value.trim(),
+          password: document.getElementById('password').value,
+          timezone: document.getElementById('timezone').value
+        });
+        window.PulsynAPI.saveSession(res.token, res.user);
+        window.location.href = 'dashboard.html';
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create workspace';
+      }
+    });
+  </script>
+</body>
+</html>

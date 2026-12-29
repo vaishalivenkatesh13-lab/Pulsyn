@@ -1,0 +1,22 @@
+# ==============================================================================
+# Pulsyn Monitoring Agent Configuration
+# Place a copy as agent.properties or pass env vars (PULSYN_BACKEND_URL, etc.)
+# ==============================================================================
+
+backend.url=https://your-pulsyn-backend.up.railway.app
+agent.key=pls_REPLACE_WITH_YOUR_AGENT_API_KEY
+agent.version=1.0.0
+
+# Concurrency & scheduling (bounded pools)
+pool.core=2
+pool.max=8
+pool.queue.capacity=100
+poll.interval.seconds=15
+target.refresh.seconds=60
+heartbeat.interval.seconds=30
+upload.interval.seconds=10
+upload.batch.size=50
+
+# Local durable queue (survives restarts & backend outages)
+queue.dir=./agent-data/queue
+queue.max.records=20000

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Incidents — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell"></div>
+  <div id="page-content" class="hidden">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Detected Incidents</div>
+          <div class="card-subtitle">Automated incident lifecycle with duplicate suppression and agent outage separation</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="refresh-btn">Refresh</button>
+      </div>
+      <div class="filter-bar">
+        <select class="form-control" id="f-status">
+          <option value="">All statuses</option>
+          <option value="OPEN">OPEN</option>
+          <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
+          <option value="RESOLVED">RESOLVED</option>
+        </select>
+        <select class="form-control" id="f-type">
+          <option value="">All incident types</option>
+          <option value="NETWORK_OUTAGE">Network Outage</option>
+          <option value="AGENT_OFFLINE">Agent Offline</option>
+          <option value="DEGRADED_LATENCY">Degraded Latency</option>
+        </select>
+        <select class="form-control" id="f-sev">
+          <option value="">All severities</option>
+          <option value="CRITICAL">CRITICAL</option>
+          <option value="HIGH">HIGH</option>
+          <option value="MEDIUM">MEDIUM</option>
+          <option value="LOW">LOW</option>
+        </select>
+      </div>
+      <div id="incidents-list"></div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/ws.js"></script>
+  <script>
+    if (window.PulsynUI.renderShell('incidents', 'Incidents')) {
+      async function load() {
+        const q = new URLSearchParams({ size: '50' });
+        const st = document.getElementById('f-status').value;
+        const tp = document.getElementById('f-type').value;
+        const sv = document.getElementById('f-sev').value;
+        if (st) q.set('status', st);
+        if (tp) q.set('type', tp);
+        if (sv) q.set('severity', sv);
+        try {
+          const data = await PulsynAPI.get('/api/incidents?' + q.toString());
+          const rows = data.items || [];
+          const el = document.getElementById('incidents-list');
+          if (!rows.length) {
+            el.innerHTML = `<div class="empty-state"><h4>No incidents found</h4><p>Pulsyn automatically creates an incident after consecutive target failures or when a monitoring agent stops sending heartbeats.</p></div>`;
+            return;
+          }
+          el.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr>
+            <th>Code</th><th>Incident</th><th>Type</th><th>Severity</th><th>Location</th><th>Classification</th><th>Status</th><th>Duration</th><th></th>
+          </tr></thead><tbody>${rows.map(i => `
+            <tr>
+              <td class="mono text-xs">${PulsynUI.esc(i.incidentCode)}</td>
+              <td><div style="font-weight:600;">${PulsynUI.esc(i.title)}</div><div class="text-xs text-muted">${PulsynUI.fmtDate(i.startedAt)}</div></td>
+              <td>${PulsynUI.badge(i.incidentType)}</td>
+              <td>${PulsynUI.badge(i.severity)}</td>
+              <td>${PulsynUI.esc(i.locationName)}</td>
+              <td class="text-xs text-secondary">${PulsynUI.esc((i.classification || '').replace(/_/g, ' '))}</td>
+              <td>${PulsynUI.badge(i.status)}</td>
+              <td class="mono text-xs">${i.durationSeconds != null ? PulsynUI.fmtDuration(i.durationSeconds) : 'Ongoing'}</td>
+              <td><a class="btn btn-secondary btn-sm" href="incident-detail.html?id=${i.id}">Details</a></td>
+            </tr>`).join('')}</tbody></table></div>`;
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      }
+
+      ['f-status', 'f-type', 'f-sev'].forEach(id => document.getElementById(id).onchange = load);
+      document.getElementById('refresh-btn').onclick = load;
+      window.PulsynWS.subscribe(m => {
+        if (m.type && m.type.startsWith('INCIDENT_')) load();
+      });
+      load();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Evidence Reports — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell"></div>
+  <div id="page-content" class="hidden">
+    <div class="card mb-4 no-print">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Evidence-Based Incident Reports</div>
+          <div class="card-subtitle">Select a recorded incident to generate a structured diagnostic dossier suitable for ISP escalation or audit review</div>
+        </div>
+        <div class="flex gap-2">
+          <button class="btn btn-secondary btn-sm" id="json-btn" disabled>Download JSON</button>
+          <button class="btn btn-primary btn-sm" id="print-btn" disabled>Print / Save PDF</button>
+        </div>
+      </div>
+      <div class="flex gap-3 items-center" style="flex-wrap:wrap;">
+        <select class="form-control" id="report-select" style="min-width:340px;"><option value="">Select an incident...</option></select>
+      </div>
+    </div>
+
+    <div id="report-view"></div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/ws.js"></script>
+  <script>
+    if (window.PulsynUI.renderShell('reports', 'Evidence Reports')) {
+      let currentReport = null;
+      const sel = document.getElementById('report-select');
+      const printBtn = document.getElementById('print-btn');
+      const jsonBtn = document.getElementById('json-btn');
+
+      async function loadIncidents() {
+        const list = await PulsynAPI.get('/api/reports');
+        list.forEach(i => {
+          const opt = document.createElement('option');
+          opt.value = i.id;
+          opt.textContent = `${i.incidentCode} — ${i.title} (${i.status})`;
+          sel.appendChild(opt);
+        });
+        const param = new URLSearchParams(window.location.search).get('incidentId');
+        if (param) { sel.value = param; loadReport(param); }
+        else if (list.length) { sel.value = list[0].id; loadReport(list[0].id); }
+        else {
+          document.getElementById('report-view').innerHTML = `<div class="card"><div class="empty-state"><h4>No reportable incidents yet</h4><p>Reports are generated exclusively from real stored incidents and probe measurements — never fabricated.</p></div></div>`;
+        }
+      }
+
+      async function loadReport(id) {
+        if (!id) { document.getElementById('report-view').innerHTML = ''; printBtn.disabled = true; jsonBtn.disabled = true; return; }
+        try {
+          const r = await PulsynAPI.get('/api/reports/' + id);
+          currentReport = r;
+          printBtn.disabled = false;
+          jsonBtn.disabled = false;
+          const d = r.diagnostic || {};
+          document.getElementById('report-view').innerHTML = `
+            <div class="card">
+              <div class="flex items-center justify-between gap-3 mb-4" style="border-bottom:1px solid var(--border-subtle);padding-bottom:16px;flex-wrap:wrap;">
+                <div class="flex items-center gap-3">
+                  <img src="assets/logo.svg" alt="Pulsyn" width="36" height="36" />
+                  <div>
+                    <h2 style="font-size:20px;">${PulsynUI.esc(r.reportId)} · ${PulsynUI.esc(r.organisationName)}</h2>
+                    <div class="text-xs text-muted">Generated ${PulsynUI.fmtDate(r.generatedAt)} · Pulsyn — Every connection has a pulse.</div>
+                  </div>
+                </div>
+                <div class="flex gap-2">${PulsynUI.badge(r.status)} ${PulsynUI.badge(r.severity)} ${r.demoData ? '<span class="badge badge-warn">Demo Data</span>' : ''}</div>
+              </div>
+
+              <div class="form-grid form-grid-3 mb-4">
+                <div><div class="text-xs text-muted">Incident ID</div><div class="mono" style="font-weight:600;">${PulsynUI.esc(r.incidentCode)}</div></div>
+                <div><div class="text-xs text-muted">Location</div><div><strong>${PulsynUI.esc(r.locationName)}</strong>${r.locationIsp ? ' · ' + PulsynUI.esc(r.locationIsp) : ''}</div></div>
+                <div><div class="text-xs text-muted">Affected Target / Agent</div><div>${PulsynUI.esc(r.affectedTargetName || r.agentName || '—')} ${r.affectedTargetHost ? `<span class="mono text-xs text-muted">(${PulsynUI.esc(r.affectedTargetHost)})</span>` : ''}</div></div>
+                <div><div class="text-xs text-muted">Start Time</div><div class="mono text-sm">${PulsynUI.fmtDate(r.startedAt)}</div></div>
+                <div><div class="text-xs text-muted">Recovery Time</div><div class="mono text-sm">${r.resolvedAt ? PulsynUI.fmtDate(r.resolvedAt) : 'Ongoing'}</div></div>
+                <div><div class="text-xs text-muted">Duration / Failed Probes</div><div class="mono text-sm">${PulsynUI.esc(r.durationFormatted)} · ${r.failedProbeCount} failed</div></div>
+              </div>
+
+              <div class="form-grid form-grid-3 mb-4">
+                <div class="diag-box"><div class="text-xs text-muted">Avg Latency</div><div style="font-size:18px;font-weight:700;">${PulsynUI.fmtMs(r.avgLatencyMs)}</div></div>
+                <div class="diag-box"><div class="text-xs text-muted">Peak Latency</div><div style="font-size:18px;font-weight:700;">${PulsynUI.fmtMs(r.peakLatencyMs)}</div></div>
+                <div class="diag-box"><div class="text-xs text-muted">Avg Packet Loss</div><div style="font-size:18px;font-weight:700;">${r.avgPacketLossPct != null ? Number(r.avgPacketLossPct).toFixed(1) + '%' : '—'}</div></div>
+              </div>
+
+              <h3 class="mb-2" style="font-size:15px;">Diagnostic Classification: ${PulsynUI.esc(d.classification)}</h3>
+              <div class="diagnosis-grid mb-4">
+                <div class="diag-box fact"><div class="diag-box-label">Observed Fact</div><div>${PulsynUI.esc(d.observedFact)}</div></div>
+                <div class="diag-box interp"><div class="diag-box-label">Interpretation</div><div>${PulsynUI.esc(d.diagnosticInterpretation)}</div></div>
+                <div class="diag-box cause"><div class="diag-box-label">Possible Cause</div><div>${PulsynUI.esc(d.possibleCause)}</div></div>
+                <div class="diag-box uncertainty"><div class="diag-box-label">Confidence &amp; Uncertainty (${PulsynUI.esc(d.confidenceLevel)})</div><div>${PulsynUI.esc(d.uncertaintyNote)}</div></div>
+              </div>
+
+              ${(r.dnsObservations?.length || r.tcpObservations?.length) ? `
+                <div class="charts-grid mb-4">
+                  <div>
+                    <h4 class="mb-2 text-sm">DNS Observations</h4>
+                    <div class="code-block">${PulsynUI.esc((r.dnsObservations || []).join('\n') || 'None recorded.')}</div>
+                  </div>
+                  <div>
+                    <h4 class="mb-2 text-sm">TCP Observations</h4>
+                    <div class="code-block">${PulsynUI.esc((r.tcpObservations || []).join('\n') || 'None recorded.')}</div>
+                  </div>
+                </div>` : ''}
+
+              <h4 class="mb-2 text-sm">Evidence Timeline</h4>
+              <div class="timeline mb-4">${(r.timeline || []).map(ev => `
+                <div class="timeline-item"><span class="timeline-dot ${ev.evidenceType === 'PROBE_FAILURE' ? 'fail' : ev.evidenceType === 'PROBE_RECOVERY' ? 'recovery' : ''}"></span>
+                  <div class="text-xs text-muted mono">${PulsynUI.fmtDate(ev.observedAt)} · ${PulsynUI.esc(ev.evidenceType)}</div>
+                  <div class="text-sm">${PulsynUI.esc(ev.summary)}</div>
+                </div>`).join('')}</div>
+
+              <div class="alert alert-info text-xs">${PulsynUI.esc(r.disclaimer)}</div>
+            </div>`;
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      }
+
+      sel.onchange = () => loadReport(sel.value);
+      printBtn.onclick = () => window.print();
+      jsonBtn.onclick = () => {
+        if (!currentReport) return;
+        const blob = new Blob([JSON.stringify(currentReport, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = currentReport.reportId + '.json';
+        a.click();
+      };
+
+      loadIncidents().catch(e => PulsynUI.toast(e.message, 'error'));
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Locations &amp; Branches — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell"></div>
+  <div id="page-content" class="hidden">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Locations &amp; Branches</div>
+          <div class="card-subtitle">Sites, campuses, clinics, offices, or retail stores monitored by Pulsyn</div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="add-btn">+ Add Location</button>
+      </div>
+      <div id="locs-list"></div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/ws.js"></script>
+  <script>
+    if (window.PulsynUI.renderShell('locations', 'Locations & Branches')) {
+      async function load() {
+        try {
+          const locs = await PulsynAPI.get('/api/locations');
+          const el = document.getElementById('locs-list');
+          if (!locs.length) {
+            el.innerHTML = `<div class="empty-state"><h4>No branches added yet</h4><p>Create your first location (e.g. Main Campus, North Clinic, HQ Office) and optionally record its ISP and local gateway IP for diagnostic correlation.</p></div>`;
+            return;
+          }
+          el.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr>
+            <th>Name</th><th>Code</th><th>City / Country</th><th>ISP</th><th>Local Gateway IP</th><th>Status</th><th>Actions</th>
+          </tr></thead><tbody>${locs.map(l => `
+            <tr>
+              <td style="font-weight:600;">${PulsynUI.esc(l.name)}</td>
+              <td class="mono text-sm">${PulsynUI.esc(l.code)}</td>
+              <td>${PulsynUI.esc([l.city, l.country].filter(Boolean).join(', ') || '—')}</td>
+              <td>${PulsynUI.esc(l.ispName || '—')}</td>
+              <td class="mono text-sm">${PulsynUI.esc(l.gatewayIp || '—')}</td>
+              <td>${PulsynUI.badge(l.status)}</td>
+              <td><button class="btn btn-danger btn-sm" onclick="removeLoc(${l.id})">Delete</button></td>
+            </tr>`).join('')}</tbody></table></div>`;
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      }
+
+      window.removeLoc = async (id) => {
+        if (!confirm('Delete this location along with its assigned targets and agents?')) return;
+        try {
+          await PulsynAPI.del('/api/locations/' + id);
+          PulsynUI.toast('Location deleted', 'success');
+          load();
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      };
+
+      document.getElementById('add-btn').onclick = () => {
+        PulsynUI.openModal({
+          title: 'Add Location / Branch',
+          bodyHtml: `
+            <div id="loc-err" class="alert alert-error mb-3 hidden"></div>
+            <form id="loc-form" class="form-grid">
+              <div class="form-grid form-grid-2">
+                <div class="form-group"><label class="form-label">Location Name</label><input class="form-control" id="lf-name" required placeholder="Main Hospital Campus" /></div>
+                <div class="form-group"><label class="form-label">Site Code</label><input class="form-control" id="lf-code" required placeholder="HQ-01" /></div>
+              </div>
+              <div class="form-grid form-grid-2">
+                <div class="form-group"><label class="form-label">City</label><input class="form-control" id="lf-city" placeholder="Bengaluru" /></div>
+                <div class="form-group"><label class="form-label">Country</label><input class="form-control" id="lf-country" placeholder="India" /></div>
+              </div>
+              <div class="form-grid form-grid-2">
+                <div class="form-group"><label class="form-label">ISP Name</label><input class="form-control" id="lf-isp" placeholder="Airtel Fiber" /></div>
+                <div class="form-group"><label class="form-label">Local Gateway IP (optional)</label><input class="form-control" id="lf-gw" placeholder="192.168.1.1" /></div>
+              </div>
+              <div class="form-grid form-grid-2">
+                <div class="form-group"><label class="form-label">Expected Bandwidth (Mbps)</label><input class="form-control" id="lf-bw" type="number" min="1" placeholder="200" /></div>
+                <div class="form-group"><label class="form-label">Address</label><input class="form-control" id="lf-addr" placeholder="12 MG Road" /></div>
+              </div>
+            </form>`,
+          footerHtml: `<button class="btn btn-secondary" onclick="PulsynUI.closeModal()">Cancel</button><button class="btn btn-primary" id="save-loc-btn">Create location</button>`
+        });
+        document.getElementById('save-loc-btn').onclick = async () => {
+          const err = document.getElementById('loc-err');
+          err.classList.add('hidden');
+          const bw = document.getElementById('lf-bw').value.trim();
+          try {
+            await PulsynAPI.post('/api/locations', {
+              name: document.getElementById('lf-name').value.trim(),
+              code: document.getElementById('lf-code').value.trim().toUpperCase(),
+              city: document.getElementById('lf-city').value.trim() || null,
+              country: document.getElementById('lf-country').value.trim() || null,
+              ispName: document.getElementById('lf-isp').value.trim() || null,
+              gatewayIp: document.getElementById('lf-gw').value.trim() || null,
+              expectedBandwidthMbps: bw ? Number(bw) : null,
+              address: document.getElementById('lf-addr').value.trim() || null
+            });
+            PulsynUI.closeModal();
+            PulsynUI.toast('Location created', 'success');
+            load();
+          } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+        };
+      };
+
+      load();
+    }
+  </script>
+</body>
+</html>

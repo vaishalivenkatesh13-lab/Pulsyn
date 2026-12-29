@@ -1,327 +1,204 @@
-# Pulsyn – Internet Reliability & Outage Intelligence Platform
+# Pulsyn — Internet Reliability & Outage Intelligence Platform
 
 <p align="center">
   <strong>Every connection has a pulse.</strong>
 </p>
 
 <p align="center">
-  An intelligent network monitoring platform designed to detect connectivity failures, analyse network performance, and transform network events into actionable evidence.
+  A production-quality B2B SaaS platform that helps colleges, hospitals, clinics, offices, retail stores, coworking spaces, and multi-branch organisations monitor internet connectivity, detect outages, analyse network failures, and generate evidence-based diagnostic reports.
 </p>
 
 ---
 
 ## Overview
 
-Internet connectivity is essential for modern organisations, yet network disruptions are often difficult to identify, investigate, and document.
-
-Pulsyn is an internet reliability and outage intelligence platform that continuously monitors configured network endpoints, collects connectivity measurements, identifies potential failures, and maintains historical evidence of network incidents.
-
-It is designed to help organisations gain better visibility into their network health across multiple locations.
-
-Rather than simply reporting whether a connection is online or offline, Pulsyn aims to provide insights into what failed, when it happened, how long it lasted, and what the collected network evidence suggests.
-
-## The Problem
-
-Organisations frequently encounter:
+Internet connectivity is critical for modern organisations, yet disruptions are often difficult to diagnose, verify, and document. Organisations frequently encounter:
 
 - Unexpected internet disconnections.
 - DNS resolution failures.
-- High network latency.
-- Intermittent connectivity.
+- High network latency and instability.
+- Intermittent connectivity across branches.
 - TCP connection failures.
-- Application accessibility issues.
-- Network disruptions across multiple branches.
+- Application accessibility problems (e.g., HTTP 5xx).
 
-Without continuous monitoring and historical records, identifying the nature and duration of these disruptions can be difficult.
+**Pulsyn** replaces anecdotal reports with timestamped, multi-layer network evidence across three cleanly separated components:
 
-## The Solution
+1. **Pulsyn Monitoring Agent (`monitoring-agent/`)** — Independently executable Java 21 JAR deployed inside the customer's local network. Executes concurrent TCP, DNS, HTTP, and optional ICMP checks, preserves original measurement timestamps, buffers results durably on disk during backend outages, replays safely upon reconnection, and sends periodic heartbeats.
+2. **Pulsyn Backend (`backend/`)** — Spring Boot 3.4 modular monolith (Java 21, Spring Security, JdbcTemplate + HikariCP, Flyway, WebSocket, OpenAPI). Handles multi-tenant authentication, agent registration, idempotent probe ingestion, rule-based diagnostics, incident detection & recovery, report generation, and live WebSocket streaming.
+3. **Pulsyn Frontend (`frontend/`)** — Responsive dark navy/charcoal B2B SaaS dashboard (12 pages) built with HTML5, CSS3, Vanilla JS, Chart.js, Fetch API, and WebSocket. All metrics come from live backend APIs.
 
-Pulsyn combines network probing, concurrent execution, incident detection, and evidence-based diagnostics into a unified monitoring platform.
-
-Its architecture consists of three major components:
-
-1. **Monitoring Agent:** An independently executable Java component designed to perform network checks from within an organisation's local network.
-2. **Backend Service:** A Spring Boot application responsible for receiving measurements, managing incidents, processing diagnostics, and storing historical records.
-3. **Web Dashboard:** A responsive interface for visualising network health, monitoring locations, viewing incidents, and analysing performance.
-
-## Key Features
-
-### Network Monitoring
-- TCP connectivity checks.
-- DNS resolution monitoring.
-- HTTP/HTTPS endpoint monitoring.
-- Optional ICMP-based connectivity checks.
-- Network latency measurement.
-- Configurable monitoring intervals.
-
-### Concurrent Monitoring
-- Parallel network probe execution.
-- Java ExecutorService and ThreadPoolExecutor.
-- Scheduled monitoring tasks.
-- Timeout and exception handling.
-- Controlled thread and task management.
-
-### Outage and Incident Detection
-- Consecutive failure-based incident detection.
-- Incident lifecycle tracking.
-- Recovery detection.
-- Historical incident records.
-- Monitoring agent heartbeat tracking.
-
-### Network Diagnostics
-- DNS failure identification.
-- TCP connection failure detection.
-- HTTP response failure analysis.
-- High-latency observations.
-- Intermittent connectivity analysis.
-- Evidence-based diagnostic classifications.
-
-### Analytics and Reporting
-- Network health overview.
-- Historical latency analysis.
-- Incident frequency.
-- Location-based monitoring.
-- Incident timelines.
-- Evidence-oriented diagnostic reports.
-
-### Real-Time Communication
-- REST API integration.
-- WebSocket-based monitoring updates.
-- Live incident notifications.
-- Monitoring agent status updates.
+---
 
 ## System Architecture
 
 ```text
-                 ORGANISATION NETWORK
-                          |
-                 +------------------+
-                 | Pulsyn Monitoring|
-                 |      Agent       |
-                 +------------------+
-                          |
-                  Network Probes
-                          |
-             +------------+------------+
-             |            |            |
-            TCP          DNS          HTTP
-             |            |            |
-             +------------+------------+
-                          |
-                   HTTPS Upload
-                          |
-                          v
-                 +------------------+
-                 | Pulsyn Backend   |
-                 |   Spring Boot    |
-                 +------------------+
-                          |
-             +------------+------------+
-             |            |            |
-         Monitoring   Diagnostics   Incidents
-             |            |            |
-             +------------+------------+
-                          |
-                          v
-                 +------------------+
-                 |   MySQL Database |
-                 +------------------+
-                          |
-                     REST / WebSocket
-                          |
-                          v
-                 +------------------+
-                 |  Pulsyn Dashboard|
-                 |  HTML / CSS / JS |
-                 +------------------+
+                  ORGANISATION LAN                          CLOUD / SERVER
+           ┌────────────────────────────┐          ┌──────────────────────────────┐
+           │  Pulsyn Monitoring Agent   │          │   Pulsyn Backend             │
+           │  (Standalone Java 21 JAR)  │  HTTPS   │   (Spring Boot 3.4 / Java 21)│
+           │  • TCP / DNS / HTTP / ICMP │─────────▶│   • JWT + X-Agent-Key Auth   │
+           │  • Bounded ThreadPool      │ X-Agent- │   • Idempotent Ingestion     │
+           │  • Persistent NDJSON Queue │   Key    │   • Rule-Based Diagnostics   │
+           └────────────────────────────┘          │   • Incident Engine          │
+                                                   │   • WebSocket (/ws/live)     │
+                                                   └──────────────┬───────────────┘
+                                                                  │ JDBC / HikariCP
+                                                   ┌──────────────▼───────────────┐
+                                                   │  MySQL 8.0 / 8.4 (Flyway)    │
+                                                   │  9 multi-tenant tables       │
+                                                   └──────────────────────────────┘
 ```
+
+---
 
 ## Technology Stack
 
 | Layer | Technologies |
 |---|---|
-| Frontend | HTML5, CSS3, JavaScript |
-| Visualisation | Chart.js |
-| Backend | Java 21, Spring Boot |
-| Database | MySQL 8.4 |
-| Database Access | JDBC, JdbcTemplate |
-| Connection Pooling | HikariCP |
-| Database Migrations | Flyway |
-| Networking | Java Socket API, InetAddress, HttpClient |
-| Multithreading | ExecutorService, ThreadPoolExecutor, ScheduledExecutorService |
-| Real-Time Communication | WebSocket |
-| API | REST APIs |
-| Testing | JUnit 5, Mockito |
-| Build | Maven |
-| Deployment | Netlify, Railway, Docker |
+| Frontend | HTML5, CSS3, Vanilla JavaScript, Chart.js, Fetch API, WebSocket |
+| Backend | Java 21, Spring Boot 3.4.5, Spring Web, Spring Security, Spring WebSocket, Springdoc OpenAPI |
+| Database | MySQL 8.0 / 8.4, Spring JDBC / JdbcTemplate, HikariCP, Flyway |
+| Networking | Java Socket API, `InetAddress`, Java `HttpClient`, optional bounded ICMP ping & traceroute |
+| Concurrency | `ExecutorService`, `ThreadPoolExecutor` (bounded), `ScheduledExecutorService`, `Future`, `CompletableFuture` |
+| Testing | JUnit 5, Mockito, Spring Boot Test, H2 (`MODE=MySQL` for portable CI tests) |
+| Packaging & Deployment | Maven, Docker Compose, Netlify (`frontend/`), Railway (`backend/`), Managed MySQL |
 
-## Core Engineering Concepts
+---
 
-Pulsyn incorporates practical computer science and software engineering concepts:
+## Key Features & Engineering Guarantees
 
-**Object-Oriented Programming**
-- Abstraction through network probe interfaces.
-- Encapsulation of monitoring configurations and results.
-- Inheritance for shared probe functionality.
-- Polymorphism for different network probing strategies.
+- **Multi-layer active probing** — TCP handshake timing, DNS resolution timing, HTTP/HTTPS status checks, and optional ICMP echo checks. Blocked ICMP replies are reported neutrally as `BLOCKED` and never falsely trigger an internet outage.
+- **Bounded multithreading** — Bounded `ThreadPoolExecutor` queues with backpressure handling, graceful shutdown, timeouts, and in-flight deduplication on both the backend and monitoring agent.
+- **Offline-resilient agent** — Events carry unique `eventId`s and original `measuredAt` timestamps inside a persistent local NDJSON queue (`pending-events.ndjson`). On reconnection, batches replay chronologically and the backend deduplicates retries idempotently.
+- **Automated incident lifecycle** — Configurable consecutive failure & recovery thresholds, transactional `SELECT ... FOR UPDATE` row locking to prevent duplicate incidents, late-arrival handling, and strict separation of `AGENT_OFFLINE` from `NETWORK_OUTAGE`.
+- **Honest rule-based diagnostics** — Every incident clearly distinguishes **Observed Fact**, **Diagnostic Interpretation**, **Possible Cause (unconfirmed)**, and **Confidence / Uncertainty** across classifications (`LOCAL_GATEWAY_UNREACHABLE`, `DNS_RESOLUTION_FAILURE`, `TCP_CONNECTION_FAILURE`, `HTTP_APPLICATION_FAILURE`, `HIGH_LATENCY`, `INTERMITTENT_CONNECTIVITY`, `POSSIBLE_UPSTREAM_PROBLEM`, `AGENT_UNAVAILABLE`).
+- **Evidence-based reporting** — Printable/PDF-ready and JSON-exportable incident reports with duration, DNS/TCP observations, packet-loss notes, and chronological probe timelines.
+- **Strict security & multi-tenancy** — BCrypt password hashing (cost 12), JWT bearer tokens, SHA-256 hashed agent API keys with constant-time lookup, `organisation_id` isolation across every query and WebSocket channel, rate limiting, and cloud SSRF blocking (`169.254.169.254`, `metadata.google.internal`, loopback, and private RFC1918 ranges).
 
-**Multithreading**
-- Concurrent network operations.
-- Thread-pool management.
-- Scheduled background execution.
-- Timeout and exception handling.
-- Controlled task execution.
+---
 
-**Computer Networking**
-- TCP socket communication.
-- DNS resolution.
-- HTTP and HTTPS communication.
-- Network latency.
-- Connectivity failure analysis.
-- WebSocket communication.
-
-**Database Management**
-- Relational database design.
-- JDBC connectivity.
-- Transaction management.
-- Database indexing.
-- Historical monitoring data storage.
-
-## Project Structure
+## Repository Structure
 
 ```text
-pulsyn/
-|
-|-- frontend/
-|   |-- index.html
-|   |-- css/
-|   |-- js/
-|   |-- assets/
-|
-|-- backend/
-|   |-- src/main/java/com/pulsyn/
-|   |   |-- config/
-|   |   |-- controller/
-|   |   |-- service/
-|   |   |-- repository/
-|   |   |-- model/
-|   |   |-- dto/
-|   |   |-- security/
-|   |   |-- networking/
-|   |   |-- monitoring/
-|   |   |-- diagnosis/
-|   |   |-- incident/
-|   |
-|   |-- src/main/resources/
-|   |-- pom.xml
-|
-|-- monitoring-agent/
-|
-|-- database/
-|-- docs/
-|-- docker-compose.yml
-|-- README.md
+Pulsyn/
+├── frontend/               # 12 responsive SaaS pages, CSS, JS, Chart.js, WebSocket, Netlify config
+│   ├── index.html          # Landing page
+│   ├── login.html          # Login page
+│   ├── register.html       # Organisation registration
+│   ├── dashboard.html      # Main dashboard & charts
+│   ├── monitoring.html     # Live telemetry & probe history
+│   ├── targets.html        # Network targets CRUD + Run + Traceroute
+│   ├── locations.html      # Locations & branches
+│   ├── agents.html         # Monitoring agents registry
+│   ├── incidents.html      # Incidents list
+│   ├── incident-detail.html# Evidence timeline & diagnosis
+│   ├── reports.html        # Evidence-based reports (Print/JSON)
+│   ├── settings.html       # Org thresholds, members & audit logs
+│   ├── css/                # tokens.css, base.css, app.css, landing.css
+│   ├── js/                 # config.js, api.js, ui.js, ws.js
+│   ├── assets/             # Custom Pulsyn SVG logo & favicon
+│   ├── netlify.toml
+│   └── _redirects
+├── backend/                # Spring Boot 3.4.5 + Java 21 + JdbcTemplate + Flyway + Tests
+│   ├── src/main/java/com/pulsyn/
+│   ├── src/main/resources/db/migration/V1__init_schema.sql
+│   ├── src/test/java/com/pulsyn/
+│   ├── Dockerfile
+│   ├── railway.json
+│   └── pom.xml
+├── monitoring-agent/       # Standalone executable Java 21 agent (shaded fat JAR)
+│   ├── src/main/java/com/pulsyn/agent/
+│   ├── src/test/java/com/pulsyn/agent/
+│   ├── agent.properties.example
+│   ├── Dockerfile
+│   └── pom.xml
+├── database/migrations/    # MySQL 8.0 / 8.4 schema mirror (V1__init_schema.sql)
+├── docs/                   # Architecture, API, Agent Setup & Deployment guides
+├── docker-compose.yml      # Local full-stack stack (MySQL 8.4 + Backend + Nginx Frontend)
+├── .env.example            # Environment variable template (never commit real secrets)
+├── .gitignore
+├── README.md
+└── BUILD_REPORT.md         # Build, test, and live MySQL verification report
 ```
+
+---
 
 ## Getting Started
 
 ### Prerequisites
-
-Install the following:
-
-- Java 21
-- MySQL 8.4
-- Maven
-- Node.js (if required by the frontend tooling)
+- Java 21 (JDK)
+- MySQL 8.0 or 8.4 (or Docker)
+- Maven 3.9+
 - Git
 
-### 1. Clone the repository
-
+### Option 1: Docker Compose (MySQL 8.4 + Backend + Frontend)
 ```bash
-git clone https://github.com/YOUR_USERNAME/pulsyn.git
-cd pulsyn
+cp .env.example .env
+# Edit .env with strong local values
+docker compose up --build
 ```
+- Frontend: `http://localhost:3000`
+- Backend Health: `http://localhost:8080/api/health`
+- Swagger / OpenAPI UI: `http://localhost:8080/swagger-ui.html`
 
-### 2. Create the database
+### Option 2: Direct Local Run (Java 21 + MySQL 8)
 
-Open MySQL and execute:
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/vaishalivenkatesh13-lab/Pulsyn.git
+   cd Pulsyn
+   ```
 
-```sql
-CREATE DATABASE pulsyn;
-```
+2. **Create the MySQL database & dedicated user**
+   ```sql
+   CREATE DATABASE pulsyn CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE USER 'pulsyn_user'@'localhost' IDENTIFIED BY '<strong_password>';
+   GRANT ALL PRIVILEGES ON pulsyn.* TO 'pulsyn_user'@'localhost';
+   FLUSH PRIVILEGES;
+   ```
 
-### 3. Configure environment variables
+3. **Build & run the backend** (Flyway applies `V1__init_schema.sql` automatically)
+   ```bash
+   cd backend
+   mvn package
+   DB_URL="jdbc:mysql://localhost:3306/pulsyn?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&rewriteBatchedStatements=true" \
+   DB_USERNAME=pulsyn_user \
+   DB_PASSWORD="<strong_password>" \
+   java -jar target/pulsyn-backend-1.0.0.jar
+   ```
 
-Configure your database credentials using environment variables.
+4. **Serve the frontend**
+   Serve the `frontend/` directory over HTTP (e.g., `npx serve frontend -l 3000` or VS Code Live Server on port 5500) and open `http://localhost:3000`.
 
-```text
-DB_USERNAME=your_database_username
-DB_PASSWORD=your_database_password
-```
+5. **Build & run the standalone monitoring agent**
+   Register an agent in the dashboard (**Monitoring Agents → + Register Agent**), copy the one-time `pls_...` key, and run:
+   ```bash
+   cd monitoring-agent
+   mvn package
+   PULSYN_BACKEND_URL=http://localhost:8080 \
+   PULSYN_AGENT_KEY=pls_your_generated_key \
+   java -jar target/pulsyn-agent.jar
+   ```
 
-Never commit actual credentials or `.env` files.
-
-### 4. Run the backend
-
-```bash
-cd backend
-./mvnw spring-boot:run
-```
-
-On Windows:
-
-```powershell
-.\mvnw.cmd spring-boot:run
-```
-
-### 5. Access the application
-
-Once the services are running, access the frontend and backend using their configured local URLs.
-
-Swagger/OpenAPI documentation is available through the backend's Swagger UI endpoint.
-
-Refer to the project configuration and documentation for the exact ports and endpoints.
-
-## Security Considerations
-
-Pulsyn is designed with the following security considerations:
-
-- Secure password storage.
-- Authenticated API access.
-- Organisation-level data isolation.
-- Authenticated monitoring agents.
-- Secure transmission of monitoring data.
-- Input validation.
-- Authorised network target configuration.
-- Protection against arbitrary network probing.
-
-## Current Development Status
-
-Pulsyn is under active development.
-
-The local frontend and Spring Boot backend have been started, and local MySQL integration has been verified according to the current build report.
-
-The remaining production deployment and end-to-end verification steps are documented separately.
-
-Features should be considered production-ready only after their corresponding implementation and tests have been verified.
-
-## Future Enhancements
-
-- Multi-organisation SaaS support.
-- Advanced network diagnostics.
-- More detailed incident correlation.
-- Configurable alert notifications.
-- PDF incident evidence exports.
-- Advanced network topology visualisation.
-- Additional monitoring protocols.
-- Historical reliability analytics.
-
-## Project Vision
-
-Pulsyn aims to make network reliability measurable, observable, and easier to investigate.
-
-The goal is to move beyond simple connectivity checks and provide organisations with meaningful network intelligence backed by actual measurements.
+Never commit real database passwords, JWT secrets, agent keys, or `.env` files.
 
 ---
 
-**Pulsyn – Every connection has a pulse.**
+## Documentation
+- [Architecture](docs/ARCHITECTURE.md)
+- [REST & WebSocket API](docs/API.md)
+- [Monitoring Agent Setup](docs/AGENT_SETUP.md)
+- [Production Deployment Guide](docs/DEPLOYMENT.md)
+- [Build & Verification Report](BUILD_REPORT.md)
+
+---
+
+## Verification Status
+- Backend builds and passes **14/14** unit and integration tests.
+- Monitoring agent builds into a shaded executable JAR and passes **1/1** offline-queue persistence test.
+- Live MySQL 8.0.43 Flyway migration (`V1__init_schema.sql`) and end-to-end REST/probe/incident/report smoke test verified (details in [BUILD_REPORT.md](BUILD_REPORT.md)).
+- Cloud deployment configs (Netlify, Railway, Docker) are included; live cloud deployment requires account credentials (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+
+---
+
+**Pulsyn — Every connection has a pulse.**

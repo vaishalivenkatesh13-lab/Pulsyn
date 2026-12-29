@@ -1,0 +1,10 @@
+/dashboard  /dashboard.html  200
+/login      /login.html      200
+/register   /register.html   200
+/incidents  /incidents.html  200
+/reports    /reports.html    200
+/monitoring /monitoring.html 200
+/targets    /targets.html    200
+/locations  /locations.html  200
+/agents     /agents.html     200
+/settings   /settings.html   200

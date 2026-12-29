@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pulsyn — Every connection has a pulse.</title>
+  <meta name="description" content="Pulsyn is an Internet Reliability Monitoring and Outage Intelligence Platform for organisations that depend on dependable connectivity." />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/landing.css" />
+</head>
+<body>
+  <header class="landing-nav">
+    <a class="landing-brand" href="index.html">
+      <img src="assets/logo.svg" alt="Pulsyn logo" />
+      <div>
+        <div class="brand-name">Pulsyn</div>
+        <div class="brand-tag">Every connection has a pulse.</div>
+      </div>
+    </a>
+    <nav class="landing-links">
+      <a class="hide-sm" href="#capabilities">Capabilities</a>
+      <a class="hide-sm" href="#architecture">Architecture</a>
+      <a class="hide-sm" href="#diagnostics">Diagnostics</a>
+      <a href="login.html">Sign in</a>
+      <a class="btn btn-primary btn-sm" href="register.html">Get started</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <div>
+        <div class="hero-pill">
+          <span class="ws-dot live"></span>
+          Internet Reliability &amp; Outage Intelligence
+        </div>
+        <h1>Know when your network fails — <span class="hero-gradient">and have the evidence to prove it.</span></h1>
+        <p>Pulsyn continuously monitors TCP, DNS, HTTP, and optional ICMP connectivity across every branch, separates agent outages from real internet failures, and builds evidence-backed diagnostic reports without guesswork.</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="register.html">Start monitoring free</a>
+          <a class="btn btn-secondary btn-lg" href="login.html">Open console</a>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-label="Pulsyn three-tier monitoring architecture overview">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-sm" style="font-weight:600;color:#38bdf8;">Three-Component Architecture</span>
+          <span class="badge badge-info">Java 21 · MySQL 8</span>
+        </div>
+        <div class="arch-row">
+          <div>
+            <div class="arch-title">On-Premise Monitoring Agent</div>
+            <div class="arch-sub">Concurrent TCP, DNS, HTTP &amp; optional ICMP probes inside your LAN</div>
+          </div>
+          <span class="badge badge-agent">Offline Queue</span>
+        </div>
+        <div class="arch-row">
+          <div>
+            <div class="arch-title">Pulsyn Cloud Backend</div>
+            <div class="arch-sub">Spring Boot ingestion, idempotent event deduplication &amp; incident engine</div>
+          </div>
+          <span class="badge badge-cloud">WebSocket Live</span>
+        </div>
+        <div class="arch-row">
+          <div>
+            <div class="arch-title">Evidence-Based Diagnostic Engine</div>
+            <div class="arch-sub">Observed facts separated from suspected causes &amp; confidence notes</div>
+          </div>
+          <span class="badge badge-up">Audit Ready</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="capabilities">
+    <div class="section-head">
+      <h2>Built for real network reliability teams</h2>
+      <p>Replace anecdotal "the Wi-Fi went down" reports with timestamped, multi-layer telemetry across every branch and critical endpoint.</p>
+    </div>
+    <div class="feature-grid">
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </div>
+        <h3>Multi-Layer Active Probing</h3>
+        <p>Measure real Java Socket TCP handshakes, DNS resolution timings, HTTP/HTTPS status codes, and optional ICMP echo checks with bounded concurrency.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
+        </div>
+        <h3>Offline-Resilient Local Agent</h3>
+        <p>Deploy the standalone Java JAR on your LAN. When the internet drops, probe results persist to disk with original timestamps and replay automatically.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </div>
+        <h3>Automated Incident Detection</h3>
+        <p>Configurable failure and recovery thresholds prevent alert storms, eliminate duplicate incidents, and distinguish offline agents from real outages.</p>
+      </div>
+      <div class="feature-card" id="diagnostics">
+        <div class="feature-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </div>
+        <h3>Honest Diagnostic Intelligence</h3>
+        <p>Every incident cleanly separates observed measurements, rule-based interpretations, possible causes, and confidence or uncertainty notes.</p>
+      </div>
+      <div class="feature-card" id="architecture">
+        <div class="feature-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <h3>Strict Multi-Tenant Security</h3>
+        <p>BCrypt passwords, hashed agent API keys, JWT auth, organisation-level SQL isolation, rate limiting, and cloud SSRF blocking keep deployments safe.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <h3>Evidence-Ready Reports</h3>
+        <p>Generate printable incident dossiers with duration, DNS/TCP breakdown, packet-loss observations, and chronological probe timelines for ISP escalations.</p>
+      </div>
+    </div>
+
+    <div class="sectors-row">
+      <span class="sector-pill">Colleges &amp; Universities</span>
+      <span class="sector-pill">Hospitals &amp; Clinics</span>
+      <span class="sector-pill">Enterprise Offices</span>
+      <span class="sector-pill">Retail Chains</span>
+      <span class="sector-pill">Coworking Spaces</span>
+      <span class="sector-pill">Managed IT Providers</span>
+    </div>
+  </section>
+
+  <footer class="landing-footer">
+    <div class="flex items-center gap-2">
+      <img src="assets/logo.svg" alt="Pulsyn" width="22" height="22" />
+      <strong style="color:var(--text-primary);">Pulsyn</strong>
+      <span>· Every connection has a pulse.</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <a href="login.html">Sign in</a>
+      <a href="register.html">Create account</a>
+    </div>
+  </footer>
+</body>
+</html>

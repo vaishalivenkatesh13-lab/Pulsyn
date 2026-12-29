@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell"></div>
+  <div id="page-content" class="hidden">
+    <div class="charts-grid">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Organisation &amp; Incident Policy</div>
+            <div class="card-subtitle">Default thresholds applied across your workspace</div>
+          </div>
+        </div>
+        <form id="settings-form" class="form-grid">
+          <div class="form-group"><label class="form-label">Organisation Name</label><input class="form-control" id="s-name" required /></div>
+          <div class="form-grid form-grid-2">
+            <div class="form-group"><label class="form-label">Timezone</label><input class="form-control" id="s-tz" required /></div>
+            <div class="form-group"><label class="form-label">Agent Offline Threshold (s)</label><input class="form-control" id="s-agent" type="number" min="30" max="3600" /></div>
+          </div>
+          <div class="form-grid form-grid-2">
+            <div class="form-group"><label class="form-label">Default Failure Threshold</label><input class="form-control" id="s-fail" type="number" min="1" max="20" /></div>
+            <div class="form-group"><label class="form-label">Default Recovery Checks</label><input class="form-control" id="s-rec" type="number" min="1" max="20" /></div>
+          </div>
+          <button class="btn btn-primary mt-2" type="submit">Save Settings</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">API &amp; Workspace Connection</div>
+            <div class="card-subtitle">Backend REST &amp; WebSocket endpoints currently active</div>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group"><label class="form-label">Active Backend API URL</label><input class="form-control mono" id="api-override" /></div>
+          <div class="form-hint">Override only when pointing this frontend to a different Pulsyn backend deployment (stored in your browser's localStorage).</div>
+          <div class="flex gap-2">
+            <button class="btn btn-secondary btn-sm" id="save-api-btn">Apply Endpoint</button>
+            <button class="btn btn-ghost btn-sm" id="reset-api-btn">Reset Default</button>
+          </div>
+          <div class="mt-2">
+            <div class="form-label mb-2">Workspace Members</div>
+            <div id="users-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Audit Logs</div>
+          <div class="card-subtitle">Chronological security &amp; operational change record for your organisation</div>
+        </div>
+      </div>
+      <div id="audit-list"></div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/ws.js"></script>
+  <script>
+    if (window.PulsynUI.renderShell('settings', 'Settings & Audit Logs')) {
+      document.getElementById('api-override').value = window.PULSYN_CONFIG.API_BASE;
+
+      async function load() {
+        try {
+          const [org, users, logs] = await Promise.all([
+            PulsynAPI.get('/api/settings'),
+            PulsynAPI.get('/api/settings/users'),
+            PulsynAPI.get('/api/settings/audit-logs')
+          ]);
+          document.getElementById('s-name').value = org.name || '';
+          document.getElementById('s-tz').value = org.timezone || 'UTC';
+          document.getElementById('s-agent').value = org.agentOfflineSeconds || 90;
+          document.getElementById('s-fail').value = org.incidentFailureThreshold || 3;
+          document.getElementById('s-rec').value = org.incidentRecoveryThreshold || 2;
+
+          document.getElementById('users-list').innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>
+            ${users.map(u => `<tr><td>${PulsynUI.esc(u.fullName)}</td><td class="text-xs text-secondary">${PulsynUI.esc(u.email)}</td><td><span class="badge badge-info">${PulsynUI.esc(u.role)}</span></td></tr>`).join('')}
+          </tbody></table></div>`;
+
+          document.getElementById('audit-list').innerHTML = logs.length
+            ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Resource</th><th>IP</th></tr></thead><tbody>
+              ${logs.map(l => `<tr><td class="mono text-xs">${PulsynUI.fmtDate(l.createdAt)}</td><td>${PulsynUI.esc(l.actorLabel)}</td><td><span class="badge badge-neutral">${PulsynUI.esc(l.action)}</span></td><td class="mono text-xs">${PulsynUI.esc(l.resourceType)} #${PulsynUI.esc(l.resourceId || '—')}</td><td class="mono text-xs text-muted">${PulsynUI.esc(l.ipAddress || '—')}</td></tr>`).join('')}
+              </tbody></table></div>`
+            : '<div class="text-muted text-sm">No audit events recorded yet.</div>';
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      }
+
+      document.getElementById('settings-form').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await PulsynAPI.put('/api/settings', {
+            organisationName: document.getElementById('s-name').value.trim(),
+            timezone: document.getElementById('s-tz').value.trim(),
+            agentOfflineSeconds: Number(document.getElementById('s-agent').value),
+            incidentFailureThreshold: Number(document.getElementById('s-fail').value),
+            incidentRecoveryThreshold: Number(document.getElementById('s-rec').value)
+          });
+          PulsynUI.toast('Settings saved', 'success');
+          load();
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      };
+
+      document.getElementById('save-api-btn').onclick = () => {
+        const val = document.getElementById('api-override').value.trim();
+        if (val) localStorage.setItem('pulsyn_api_base', val);
+        PulsynUI.toast('Backend endpoint saved. Reloading...', 'info');
+        setTimeout(() => location.reload(), 600);
+      };
+      document.getElementById('reset-api-btn').onclick = () => {
+        localStorage.removeItem('pulsyn_api_base');
+        PulsynUI.toast('Reset to default endpoint. Reloading...', 'info');
+        setTimeout(() => location.reload(), 600);
+      };
+
+      load();
+    }
+  </script>
+</body>
+</html>

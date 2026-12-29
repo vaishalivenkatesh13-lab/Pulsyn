@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body class="auth-page">
+  <div class="auth-card">
+    <a class="auth-logo" href="index.html">
+      <img src="assets/logo.svg" alt="Pulsyn logo" />
+      <div>
+        <div class="brand-name">Pulsyn</div>
+        <div class="brand-tag">Every connection has a pulse.</div>
+      </div>
+    </a>
+    <h1 style="font-size:22px;margin-bottom:6px;">Sign in to your workspace</h1>
+    <p class="text-secondary text-sm mb-4">Monitor branches, investigate outages, and review evidence reports.</p>
+
+    <div id="auth-error" class="alert alert-error mb-3 hidden"></div>
+
+    <form id="login-form" class="form-grid">
+      <div class="form-group">
+        <label class="form-label" for="email">Work email</label>
+        <input class="form-control" id="email" type="email" required placeholder="admin@organisation.com" autocomplete="email" />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <input class="form-control" id="password" type="password" required placeholder="••••••••" autocomplete="current-password" />
+      </div>
+      <button class="btn btn-primary mt-2" id="submit-btn" type="submit" style="width:100%;">Sign in</button>
+    </form>
+
+    <p class="text-secondary text-sm mt-4" style="text-align:center;">
+      New organisation? <a href="register.html">Create a Pulsyn account</a>
+    </p>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script>
+    if (window.PulsynAPI.getToken()) window.location.replace('dashboard.html');
+    const form = document.getElementById('login-form');
+    const errBox = document.getElementById('auth-error');
+    const btn = document.getElementById('submit-btn');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errBox.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+      try {
+        const res = await window.PulsynAPI.post('/api/auth/login', {
+          email: document.getElementById('email').value.trim(),
+          password: document.getElementById('password').value
+        });
+        window.PulsynAPI.saveSession(res.token, res.user);
+        window.location.href = 'dashboard.html';
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign in';
+      }
+    });
+  </script>
+</body>
+</html>

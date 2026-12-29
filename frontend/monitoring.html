@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Monitoring — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell"></div>
+  <div id="page-content" class="hidden">
+    <div class="card mb-4">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Live Telemetry Stream &amp; Probe History</div>
+          <div class="card-subtitle">Every TCP, DNS, HTTP, and optional ICMP measurement ingested from agents or cloud checks</div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="refresh-btn">Refresh</button>
+      </div>
+      <div class="filter-bar">
+        <select class="form-control" id="f-location"><option value="">All locations</option></select>
+        <select class="form-control" id="f-type">
+          <option value="">All protocols</option>
+          <option value="TCP">TCP</option>
+          <option value="DNS">DNS</option>
+          <option value="HTTP">HTTP</option>
+          <option value="ICMP">ICMP</option>
+        </select>
+        <select class="form-control" id="f-status">
+          <option value="">All statuses</option>
+          <option value="UP">UP</option>
+          <option value="DEGRADED">DEGRADED</option>
+          <option value="DOWN">DOWN</option>
+          <option value="TIMEOUT">TIMEOUT</option>
+          <option value="BLOCKED">BLOCKED (ICMP)</option>
+          <option value="ERROR">ERROR</option>
+        </select>
+        <select class="form-control" id="f-hours">
+          <option value="1">Last 1 hour</option>
+          <option value="24" selected>Last 24 hours</option>
+          <option value="168">Last 7 days</option>
+        </select>
+      </div>
+      <div id="probes-table"></div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/ws.js"></script>
+  <script>
+    if (window.PulsynUI.renderShell('monitoring', 'Live Network Monitoring')) {
+      let cachedRows = [];
+      async function loadLocations() {
+        const locs = await PulsynAPI.get('/api/locations');
+        const sel = document.getElementById('f-location');
+        locs.forEach(l => {
+          const opt = document.createElement('option');
+          opt.value = l.id;
+          opt.textContent = l.name;
+          sel.appendChild(opt);
+        });
+      }
+
+      function renderTable(rows) {
+        const el = document.getElementById('probes-table');
+        if (!rows.length) {
+          el.innerHTML = `<div class="empty-state"><h4>No probe measurements match this filter</h4><p>Add a public CLOUD target to start immediate probing or deploy an on-premise Monitoring Agent inside your network.</p><a class="btn btn-primary btn-sm" href="targets.html">Configure targets</a></div>`;
+          return;
+        }
+        el.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr>
+          <th>Measured At</th><th>Target</th><th>Location</th><th>Type</th><th>Status</th><th>Latency</th><th>Detail</th><th>Source</th>
+        </tr></thead><tbody>${rows.map(p => `
+          <tr>
+            <td class="mono text-xs">${PulsynUI.fmtDate(p.measuredAt)}${p.lateArrival ? ' <span class="badge badge-warn">Late</span>' : ''}</td>
+            <td><div style="font-weight:550;">${PulsynUI.esc(p.targetName)}</div><div class="text-xs text-muted mono">${PulsynUI.esc(p.targetHost || '')}</div></td>
+            <td>${PulsynUI.esc(p.locationName)}</td>
+            <td><span class="badge badge-info">${PulsynUI.esc(p.probeType)}</span></td>
+            <td>${PulsynUI.badge(p.status)}</td>
+            <td class="mono text-sm">${PulsynUI.fmtMs(p.latencyMs)}</td>
+            <td class="text-xs text-secondary">${p.httpStatusCode ? 'HTTP ' + p.httpStatusCode + ' ' : ''}${p.resolvedIp ? PulsynUI.esc(p.resolvedIp) + ' ' : ''}${p.errorMessage ? PulsynUI.esc(p.errorMessage) : ''}</td>
+            <td><span class="badge badge-neutral">${PulsynUI.esc(p.source || 'AGENT')}</span></td>
+          </tr>`).join('')}</tbody></table></div>`;
+      }
+
+      async function loadProbes() {
+        const q = new URLSearchParams({
+          hours: document.getElementById('f-hours').value,
+          size: '60'
+        });
+        const loc = document.getElementById('f-location').value;
+        const type = document.getElementById('f-type').value;
+        const status = document.getElementById('f-status').value;
+        if (loc) q.set('locationId', loc);
+        if (type) q.set('probeType', type);
+        if (status) q.set('status', status);
+        try {
+          const data = await PulsynAPI.get('/api/probes/results?' + q.toString());
+          cachedRows = data.items || [];
+          renderTable(cachedRows);
+        } catch (err) { PulsynUI.toast(err.message, 'error'); }
+      }
+
+      ['f-location', 'f-type', 'f-status', 'f-hours'].forEach(id => document.getElementById(id).onchange = loadProbes);
+      document.getElementById('refresh-btn').onclick = loadProbes;
+
+      window.PulsynWS.subscribe(msg => {
+        if (msg.type === 'PROBE_RESULT' && msg.data) {
+          cachedRows.unshift(msg.data);
+          if (cachedRows.length > 60) cachedRows.pop();
+          renderTable(cachedRows);
+        }
+      });
+
+      loadLocations().then(loadProbes).catch(e => PulsynUI.toast(e.message, 'error'));
+    }
+  </script>
+</body>
+</html>

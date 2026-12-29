@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Incident Detail — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell"></div>
+  <div id="page-content" class="hidden">
+    <div id="detail-root"><div class="card text-secondary">Loading incident evidence...</div></div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/ws.js"></script>
+  <script>
+    if (window.PulsynUI.renderShell('incidents', 'Incident Detail')) {
+      const id = new URLSearchParams(window.location.search).get('id');
+      async function load() {
+        if (!id) {
+          document.getElementById('detail-root').innerHTML = '<div class="alert alert-error">Missing incident ID parameter.</div>';
+          return;
+        }
+        try {
+          const data = await PulsynAPI.get('/api/incidents/' + id);
+          const inc = data.incident;
+          const ev = data.evidence || [];
+          const probes = data.relatedProbes || [];
+
+          document.getElementById('detail-root').innerHTML = `
+            <div class="flex items-center justify-between gap-3 mb-4" style="flex-wrap:wrap;">
+              <div>
+                <div class="flex items-center gap-2 mb-2">
+                  <span class="mono text-sm text-muted">${PulsynUI.esc(inc.incidentCode)}</span>
+                  ${PulsynUI.badge(inc.status)} ${PulsynUI.badge(inc.severity)} ${PulsynUI.badge(inc.incidentType)}
+                  <span class="badge badge-info">Confidence: ${PulsynUI.esc(inc.confidenceLevel)}</span>
+                </div>
+                <h2 style="font-size:22px;">${PulsynUI.esc(inc.title)}</h2>
+                <div class="text-sm text-secondary mt-2">
+                  Location: <strong>${PulsynUI.esc(inc.locationName)}</strong>
+                  ${inc.targetName ? ` · Target: <strong>${PulsynUI.esc(inc.targetName)}</strong> (<span class="mono">${PulsynUI.esc(inc.targetHost || '')}</span>)` : ''}
+                  ${inc.agentName ? ` · Agent: <strong>${PulsynUI.esc(inc.agentName)}</strong>` : ''}
+                </div>
+              </div>
+              <div class="flex gap-2">
+                ${inc.status === 'OPEN' ? `<button class="btn btn-primary btn-sm" id="ack-btn">Acknowledge Incident</button>` : ''}
+                <a class="btn btn-secondary btn-sm" href="reports.html?incidentId=${inc.id}">Open Evidence Report</a>
+              </div>
+            </div>
+
+            <div class="kpi-grid mb-4">
+              <div class="kpi-card"><div class="kpi-label">Started</div><div class="kpi-value" style="font-size:17px;">${PulsynUI.fmtDate(inc.startedAt)}</div></div>
+              <div class="kpi-card"><div class="kpi-label">Resolved</div><div class="kpi-value" style="font-size:17px;">${inc.resolvedAt ? PulsynUI.fmtDate(inc.resolvedAt) : 'Ongoing'}</div></div>
+              <div class="kpi-card"><div class="kpi-label">Duration</div><div class="kpi-value" style="font-size:20px;">${inc.durationSeconds != null ? PulsynUI.fmtDuration(inc.durationSeconds) : 'Active'}</div></div>
+              <div class="kpi-card"><div class="kpi-label">Failed Probes</div><div class="kpi-value" style="font-size:20px;">${inc.failedProbeCount}</div></div>
+            </div>
+
+            <div class="card mb-4">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Evidence-Based Diagnostic Breakdown</div>
+                  <div class="card-subtitle">Classification: ${PulsynUI.esc(inc.classification)} — Pulsyn separates measured facts from suspected causes</div>
+                </div>
+              </div>
+              <div class="diagnosis-grid">
+                <div class="diag-box fact"><div class="diag-box-label">Observed Fact</div><div>${PulsynUI.esc(inc.observedFact)}</div></div>
+                <div class="diag-box interp"><div class="diag-box-label">Diagnostic Interpretation</div><div>${PulsynUI.esc(inc.diagnosticInterpretation)}</div></div>
+                <div class="diag-box cause"><div class="diag-box-label">Possible Cause (Unconfirmed)</div><div>${PulsynUI.esc(inc.possibleCause)}</div></div>
+                <div class="diag-box uncertainty"><div class="diag-box-label">Confidence &amp; Uncertainty</div><div><strong>${PulsynUI.esc(inc.confidenceLevel)}:</strong> ${PulsynUI.esc(inc.uncertaintyNote || 'No additional uncertainty notes.')}</div></div>
+              </div>
+            </div>
+
+            <div class="charts-grid">
+              <div class="card">
+                <div class="card-title mb-3">Evidence Timeline</div>
+                ${ev.length ? `<div class="timeline">${ev.map(item => {
+                  const cls = item.evidenceType === 'PROBE_FAILURE' ? 'fail' : item.evidenceType === 'PROBE_RECOVERY' ? 'recovery' : item.evidenceType === 'ACKNOWLEDGEMENT' ? 'ack' : '';
+                  return `<div class="timeline-item"><span class="timeline-dot ${cls}"></span>
+                    <div class="text-xs text-muted mono">${PulsynUI.fmtDate(item.observedAt)} · ${PulsynUI.esc(item.evidenceType)}</div>
+                    <div class="text-sm mt-1">${PulsynUI.esc(item.summary)}</div></div>`;
+                }).join('')}</div>` : '<div class="text-muted text-sm">No evidence events recorded yet.</div>'}
+              </div>
+              <div class="card">
+                <div class="card-title mb-3">Related Probe Measurements</div>
+                ${probes.length ? `<div class="table-wrap" style="max-height:360px;overflow-y:auto;"><table class="data-table"><thead><tr><th>Time</th><th>Type</th><th>Status</th><th>Latency</th></tr></thead><tbody>
+                  ${probes.slice(0, 25).map(p => `<tr><td class="mono text-xs">${PulsynUI.fmtDate(p.measuredAt)}</td><td>${PulsynUI.esc(p.probeType)}</td><td>${PulsynUI.badge(p.status)}</td><td class="mono text-xs">${PulsynUI.fmtMs(p.latencyMs)}</td></tr>`).join('')}
+                </tbody></table></div>` : '<div class="text-muted text-sm">No target probes attached (e.g. agent offline incident).</div>'}
+              </div>
+            </div>
+          `;
+
+          const ackBtn = document.getElementById('ack-btn');
+          if (ackBtn) {
+            ackBtn.onclick = async () => {
+              const note = prompt('Optional acknowledgement note:', 'Investigating connectivity disruption');
+              if (note === null) return;
+              try {
+                await PulsynAPI.post(`/api/incidents/${inc.id}/acknowledge`, { note });
+                PulsynUI.toast('Incident acknowledged', 'success');
+                load();
+              } catch (err) { PulsynUI.toast(err.message, 'error'); }
+            };
+          }
+        } catch (err) {
+          document.getElementById('detail-root').innerHTML = `<div class="alert alert-error">${PulsynUI.esc(err.message)}</div>`;
+        }
+      }
+
+      load();
+    }
+  </script>
+</body>
+</html>

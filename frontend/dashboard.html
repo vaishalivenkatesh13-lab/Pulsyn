@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — Pulsyn</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div id="app-shell" class="app-shell"></div>
+  <div id="page-content" class="hidden">
+    <div id="demo-banner" class="alert alert-warn mb-4 hidden">
+      <span><strong>Demo data notice:</strong> Some measurements in the selected window are tagged as demo records and are separated from live production probes.</span>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-accent success"></div>
+        <div class="kpi-label">24h Uptime</div>
+        <div class="kpi-value" id="kpi-uptime">—</div>
+        <div class="kpi-sub" id="kpi-probes">Waiting for probe data</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-accent"></div>
+        <div class="kpi-label">Average Latency</div>
+        <div class="kpi-value" id="kpi-latency">—</div>
+        <div class="kpi-sub" id="kpi-targets">0 active targets</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-accent danger"></div>
+        <div class="kpi-label">Active Incidents</div>
+        <div class="kpi-value" id="kpi-incidents">0</div>
+        <div class="kpi-sub" id="kpi-incidents-sub">0 acknowledged · 0 resolved (24h)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-accent agent"></div>
+        <div class="kpi-label">Monitoring Agents</div>
+        <div class="kpi-value" id="kpi-agents">0 / 0</div>
+        <div class="kpi-sub" id="kpi-locations">0 locations configured</div>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Latency Trend (24h)</div>
+            <div class="card-subtitle">Average round-trip response time from stored probe measurements (UTC)</div>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="latency-chart"></canvas></div>
+        <div id="latency-empty" class="empty-state hidden" style="padding:18px 0 6px;">No stored probe measurements in the last 24 hours yet.</div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Uptime Trend (24h)</div>
+            <div class="card-subtitle">Percentage of successful probes per hourly bucket</div>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="uptime-chart"></canvas></div>
+        <div id="uptime-empty" class="empty-state hidden" style="padding:18px 0 6px;">Uptime curve populates automatically once probes run.</div>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Incident Frequency (24h)</div>
+            <div class="card-subtitle">Network outages separated from unavailable agents</div>
+          </div>
+        </div>
+        <div class="chart-box"><canvas id="inc-chart"></canvas></div>
+        <div id="inc-empty" class="empty-state hidden" style="padding:18px 0 6px;">No incidents triggered in the last 24 hours.</div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Location Health</div>
+            <div class="card-subtitle">Real-time health across configured branches</div>
+          </div>
+          <a class="btn btn-secondary btn-sm" href="locations.html">Manage locations</a>
+        </div>
+        <div id="loc-grid" class="loc-grid"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Recent Incidents</div>
+          <div class="card-subtitle">Automatically updated via WebSocket telemetry stream</div>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="incidents.html">View all</a>
+      </div>
+      <div id="recent-incidents"></div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/ws.js"></script>
+  <script>
+    if (window.PulsynUI.renderShell('dashboard', 'Operations Dashboard',
+      '<button class="btn btn-secondary btn-sm" id="refresh-btn">Refresh</button>')) {
+      let latencyChart, uptimeChart, incChart;
+      let refreshTimer = null;
+
+      const commonChartOpts = (suffix = '') => ({
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: '#64748b', font: { size: 11 } }, grid: { color: 'rgba(148,163,184,0.08)' } },
+          y: { ticks: { color: '#64748b', font: { size: 11 }, callback: v => v + suffix }, grid: { color: 'rgba(148,163,184,0.08)' }, beginAtZero: true }
+        }
+      });
+
+      function renderCharts(d) {
+        const latHas = d.latencyTrend && d.latencyTrend.length > 0;
+        document.getElementById('latency-empty').classList.toggle('hidden', latHas);
+        if (latencyChart) latencyChart.destroy();
+        latencyChart = new Chart(document.getElementById('latency-chart'), {
+          type: 'line',
+          data: {
+            labels: (d.latencyTrend || []).map(p => p.bucket),
+            datasets: [{
+              label: 'Avg Latency (ms)',
+              data: (d.latencyTrend || []).map(p => p.value),
+              borderColor: '#06b6d4',
+              backgroundColor: 'rgba(6,182,212,0.14)',
+              fill: true,
+              tension: 0.35,
+              pointRadius: 3
+            }]
+          },
+          options: commonChartOpts(' ms')
+        });
+
+        const upHas = d.uptimeTrend && d.uptimeTrend.length > 0;
+        document.getElementById('uptime-empty').classList.toggle('hidden', upHas);
+        if (uptimeChart) uptimeChart.destroy();
+        const upOpts = commonChartOpts('%');
+        upOpts.scales.y.max = 100;
+        uptimeChart = new Chart(document.getElementById('uptime-chart'), {
+          type: 'line',
+          data: {
+            labels: (d.uptimeTrend || []).map(p => p.bucket),
+            datasets: [{
+              label: 'Uptime (%)',
+              data: (d.uptimeTrend || []).map(p => p.value),
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16,185,129,0.14)',
+              fill: true,
+              tension: 0.3,
+              pointRadius: 3
+            }]
+          },
+          options: upOpts
+        });
+
+        const incHas = d.incidentFrequency && d.incidentFrequency.length > 0;
+        document.getElementById('inc-empty').classList.toggle('hidden', incHas);
+        if (incChart) incChart.destroy();
+        incChart = new Chart(document.getElementById('inc-chart'), {
+          type: 'bar',
+          data: {
+            labels: (d.incidentFrequency || []).map(p => p.bucket),
+            datasets: [
+              { label: 'Network Outage', data: (d.incidentFrequency || []).map(p => p.outageCount), backgroundColor: '#ef4444', borderRadius: 4 },
+              { label: 'Agent Offline', data: (d.incidentFrequency || []).map(p => p.agentOfflineCount), backgroundColor: '#a855f7', borderRadius: 4 },
+              { label: 'Degraded', data: (d.incidentFrequency || []).map(p => p.degradedCount), backgroundColor: '#f59e0b', borderRadius: 4 }
+            ]
+          },
+          options: commonChartOpts('')
+        });
+      }
+
+      async function load() {
+        try {
+          const d = await window.PulsynAPI.get('/api/dashboard/summary');
+          document.getElementById('demo-banner').classList.toggle('hidden', !d.hasDemoData);
+          document.getElementById('kpi-uptime').textContent = d.uptimePct24h != null ? Number(d.uptimePct24h).toFixed(2) + '%' : '—';
+          document.getElementById('kpi-probes').textContent = `${d.totalProbes24h} stored probes (24h)`;
+          document.getElementById('kpi-latency').textContent = d.avgLatencyMs24h != null ? Number(d.avgLatencyMs24h).toFixed(1) + ' ms' : '—';
+          document.getElementById('kpi-targets').textContent = `${d.targetsUp} up · ${d.targetsDegraded} degraded · ${d.targetsDown} down`;
+          document.getElementById('kpi-incidents').textContent = String(d.openIncidents);
+          document.getElementById('kpi-incidents-sub').textContent = `${d.acknowledgedIncidents} acknowledged · ${d.resolvedIncidents24h} resolved (24h)`;
+          document.getElementById('kpi-agents').textContent = `${d.onlineAgents} / ${d.totalAgents}`;
+          document.getElementById('kpi-locations').textContent = `${d.totalLocations} branch location(s) · ${d.offlineAgents} offline`;
+
+          renderCharts(d);
+
+          const locEl = document.getElementById('loc-grid');
+          if (!d.locationHealth || d.locationHealth.length === 0) {
+            locEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><h4>No locations yet</h4><p>Add your first branch or campus to begin tracking connectivity health.</p><a class="btn btn-primary btn-sm" href="locations.html">Add location</a></div>`;
+          } else {
+            locEl.innerHTML = d.locationHealth.map(l => `
+              <div class="loc-card">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div style="font-weight:600;">${PulsynUI.esc(l.name)}</div>
+                    <div class="text-xs text-muted">${PulsynUI.esc(l.code)}${l.city ? ' · ' + PulsynUI.esc(l.city) : ''}${l.ispName ? ' · ' + PulsynUI.esc(l.ispName) : ''}</div>
+                  </div>
+                  ${PulsynUI.badge(l.healthStatus)}
+                </div>
+                <div class="loc-stats">
+                  <div><div class="loc-stat-label">Uptime</div><div class="loc-stat-val">${l.uptimePct != null ? Number(l.uptimePct).toFixed(1) + '%' : '—'}</div></div>
+                  <div><div class="loc-stat-label">Latency</div><div class="loc-stat-val">${PulsynUI.fmtMs(l.avgLatencyMs)}</div></div>
+                  <div><div class="loc-stat-label">Agents</div><div class="loc-stat-val">${l.onlineAgents}/${l.totalAgents}</div></div>
+                </div>
+              </div>
+            `).join('');
+          }
+
+          const incEl = document.getElementById('recent-incidents');
+          if (!d.recentIncidents || d.recentIncidents.length === 0) {
+            incEl.innerHTML = `<div class="empty-state"><h4>All quiet — no incidents recorded</h4><p>Once targets or agents are configured, Pulsyn automatically detects repeated failures and records diagnostic evidence.</p></div>`;
+          } else {
+            incEl.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr>
+              <th>Code</th><th>Title</th><th>Type</th><th>Location</th><th>Status</th><th>Started</th><th></th>
+            </tr></thead><tbody>${d.recentIncidents.map(i => `
+              <tr>
+                <td class="mono text-sm">${PulsynUI.esc(i.incidentCode)}</td>
+                <td>${PulsynUI.esc(i.title)}</td>
+                <td>${PulsynUI.badge(i.incidentType)}</td>
+                <td>${PulsynUI.esc(i.locationName)}</td>
+                <td>${PulsynUI.badge(i.status)}</td>
+                <td class="text-sm text-secondary">${PulsynUI.fmtRelative(i.startedAt)}</td>
+                <td><a class="btn btn-ghost btn-sm" href="incident-detail.html?id=${i.id}">Inspect</a></td>
+              </tr>`).join('')}</tbody></table></div>`;
+          }
+        } catch (err) {
+          PulsynUI.toast(err.message, 'error');
+        }
+      }
+
+      document.getElementById('refresh-btn').onclick = load;
+      window.PulsynWS.subscribe(() => {
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(load, 800);
+      });
+      load();
+    }
+  </script>
+</body>
+</html>
